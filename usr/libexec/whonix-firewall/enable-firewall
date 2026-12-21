@@ -36,8 +36,11 @@ set -o pipefail
 set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
+export LC_ALL=C
 
-nftables_cmd="${nftables_cmd:-nft}"
+## Static fail-closed ruleset, loaded as one atomic nft transaction.
+## Overridable so the regression test can point at a source checkout.
+firewall_lockdown_nft="${firewall_lockdown_nft:-/usr/libexec/whonix-firewall/lockdown.nft}"
 
 failed_status_file_create() {
   mkdir -p /run/anon-firewall || true
@@ -51,21 +54,10 @@ failed_status_file_create() {
 }
 
 firewall_lockdown() {
-  ## Flush old rules.
-
-  ${nftables_cmd} add table inet nat
-  ${nftables_cmd} add table inet filter
-
-  ${nftables_cmd} delete table inet nat 2>/dev/null || true
-  ${nftables_cmd} delete table inet filter 2>/dev/null || true
-
-  ${nftables_cmd} add table inet nat
-  ${nftables_cmd} add table inet filter
-
-  ## Set secure defaults.
-  ${nftables_cmd} "add chain inet filter input { type filter hook input priority 0; policy drop; }"
-  ${nftables_cmd} "add chain inet filter forward { type filter hook forward priority 0; policy drop; }"
-  ${nftables_cmd} "add chain inet filter output { type filter hook output priority 0; policy drop; }"
+  ## Load the static fail-closed ruleset in a single nft transaction, so the
+  ## drop policies atomically replace any still-loaded ruleset. A failed load
+  ## applies nothing, never a half-built ruleset.
+  nft --file "${firewall_lockdown_nft}"
 }
 
 on_failure() {
