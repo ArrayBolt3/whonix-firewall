@@ -90,9 +90,12 @@ nft_isolate_file() {
 ## enable-firewall takes the else -> on_failure -> firewall_lockdown path.
 nft_log="${stub_dir}/nft-invocations.log"
 printf '%s' "" > "${nft_log}"
-cat > "${stub_dir}/nft" <<EOF
+## Quoted heredoc + ${NFT_LOG} from the environment: never interpolate a path
+## into the generated script body, so a checkout/TMPDIR path containing shell
+## metacharacters cannot be re-evaluated when the stub runs.
+cat > "${stub_dir}/nft" <<'EOF'
 #!/bin/bash
-printf '%s\n' "\$*" >> "${nft_log}"
+printf '%s\n' "$*" >> "${NFT_LOG}"
 exit 0
 EOF
 printf '%s\n' "#!/bin/bash" "exit 0" > "${stub_dir}/mkdir"
@@ -100,7 +103,7 @@ printf '%s\n' "#!/bin/bash" "exit 0" > "${stub_dir}/touch"
 chmod -- +x "${stub_dir}/nft" "${stub_dir}/mkdir" "${stub_dir}/touch"
 
 run_exit=0
-firewall_lockdown_nft="${lockdown_nft_abs}" PATH="${stub_dir}:${PATH}" \
+firewall_lockdown_nft="${lockdown_nft_abs}" NFT_LOG="${nft_log}" PATH="${stub_dir}:${PATH}" \
   bash "${enable_firewall}" >/dev/null 2>&1 || run_exit="$?"
 
 if [ "${run_exit}" = "1" ]; then
@@ -118,7 +121,7 @@ else
   cat -- "${nft_log}" >&2
 fi
 
-if grep --quiet --line-regexp -- "--file ${lockdown_nft_abs}" "${nft_log}"; then
+if grep --quiet --fixed-strings --line-regexp -- "--file ${lockdown_nft_abs}" "${nft_log}"; then
   pass "lockdown loads the static ruleset via a single 'nft --file <path>'"
 else
   fail "lockdown did not load the static ruleset via 'nft --file ${lockdown_nft_abs}'"
@@ -154,15 +157,20 @@ fi
 ##    former per-command sequence (proves the refactor did not change behavior)
 ## ---------------------------------------------------------------------------
 
-cat > "${stub_dir}/new-seq.sh" <<EOF
+## Quoted heredoc: the ruleset path comes from ${LOCKDOWN_NFT} in the env, never
+## interpolated into the script body. Prepend the sbin dirs so the real nft
+## (/usr/sbin/nft on Debian) resolves even under a non-root PATH that omits them.
+cat > "${stub_dir}/new-seq.sh" <<'EOF'
 set -e
-nft --file "${lockdown_nft_abs}" >/dev/null
+export PATH="/usr/sbin:/sbin:${PATH}"
+nft --file "${LOCKDOWN_NFT}" >/dev/null
 nft --stateless list ruleset
 EOF
 
 ## The exact pre-refactor firewall_lockdown() body, per command.
 cat > "${stub_dir}/old-seq.sh" <<'EOF'
 set -e
+export PATH="/usr/sbin:/sbin:${PATH}"
 nft add table inet nat
 nft add table inet filter
 nft delete table inet nat 2>/dev/null || true
@@ -175,6 +183,7 @@ nft "add chain inet filter output { type filter hook output priority 0; policy d
 nft --stateless list ruleset
 EOF
 
+export LOCKDOWN_NFT="${lockdown_nft_abs}"
 new_ruleset="$(nft_isolate_file "${stub_dir}/new-seq.sh")"
 old_ruleset="$(nft_isolate_file "${stub_dir}/old-seq.sh")"
 
