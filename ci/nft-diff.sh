@@ -20,15 +20,17 @@ export LC_ALL=C
 base_dir="${1}"
 pr_dir="${2}"
 
-pr_files=( "${pr_dir}"/*.nft )
-if [ "${#pr_files[@]}" -eq 0 ]; then
-  printf '%s\n' "$0: ERROR: no nft scripts in '${pr_dir}'" >&2
-  exit 1
-fi
+for dir in "${base_dir}" "${pr_dir}"; do
+  nft_files=( "${dir}"/*.nft )
+  if [ "${#nft_files[@]}" -eq 0 ]; then
+    printf '%s\n' "$0: ERROR: no nft scripts in '${dir}'" >&2
+    exit 1
+  fi
+done
 
 has_diff=0
 
-for pr_file in "${pr_files[@]}"; do
+for pr_file in "${pr_dir}"/*.nft; do
   name="$(basename -- "${pr_file}")"
   base_file="${base_dir}/${name}"
   if [ ! -f "${base_file}" ]; then
