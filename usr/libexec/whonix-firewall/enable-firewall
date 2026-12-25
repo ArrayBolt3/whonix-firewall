@@ -57,6 +57,8 @@ firewall_lockdown() {
   ## Load the static fail-closed ruleset in a single nft transaction, so the
   ## drop policies atomically replace any still-loaded ruleset. A failed load
   ## applies nothing, never a half-built ruleset.
+  ## Always the real nft, never overridable from the environment. For a dry
+  ## run use: whonix_firewall --dry-run
   nft --file "${firewall_lockdown_nft}"
 }
 

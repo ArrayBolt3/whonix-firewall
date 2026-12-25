@@ -132,11 +132,8 @@ fi
 ## ---------------------------------------------------------------------------
 
 expected_rules="$(cat <<'EOF'
-add table inet nat
 add table inet filter
-delete table inet nat
 delete table inet filter
-add table inet nat
 add table inet filter
 add chain inet filter input { type filter hook input priority 0; policy drop; }
 add chain inet filter forward { type filter hook forward priority 0; policy drop; }
@@ -153,48 +150,45 @@ else
 fi
 
 ## ---------------------------------------------------------------------------
-## 3. Ruleset equivalence: the static load yields the same final ruleset as the
-##    former per-command sequence (proves the refactor did not change behavior)
+## 3. The drop policies replace a permissive ruleset even while another process
+##    owns inet nat, so nat operations fail with EPERM
 ## ---------------------------------------------------------------------------
 
 ## Quoted heredoc: the ruleset path comes from ${LOCKDOWN_NFT} in the env, never
 ## interpolated into the script body. Prepend the sbin dirs so the real nft
 ## (/usr/sbin/nft on Debian) resolves even under a non-root PATH that omits them.
-cat > "${stub_dir}/new-seq.sh" <<'EOF'
+cat > "${stub_dir}/owned-nat.sh" <<'EOF'
 set -e
 export PATH="/usr/sbin:/sbin:${PATH}"
-nft --file "${LOCKDOWN_NFT}" >/dev/null
-nft --stateless list ruleset
-EOF
-
-## The exact pre-refactor firewall_lockdown() body, per command.
-cat > "${stub_dir}/old-seq.sh" <<'EOF'
-set -e
-export PATH="/usr/sbin:/sbin:${PATH}"
-nft add table inet nat
 nft add table inet filter
-nft delete table inet nat 2>/dev/null || true
-nft delete table inet filter 2>/dev/null || true
-nft add table inet nat
-nft add table inet filter
-nft "add chain inet filter input { type filter hook input priority 0; policy drop; }"
-nft "add chain inet filter forward { type filter hook forward priority 0; policy drop; }"
-nft "add chain inet filter output { type filter hook output priority 0; policy drop; }"
-nft --stateless list ruleset
+nft "add chain inet filter output { type filter hook output priority 0; policy accept; }"
+coproc OWNER { nft --interactive 2>&1; }
+printf '%s\n' 'add table inet nat { flags owner; }' >&"${OWNER[1]}"
+for _ in {1..50}; do
+  if nft list table inet nat >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+nft list table inet nat >/dev/null
+if nft delete table inet nat 2>/dev/null; then
+  printf '%s\n' "ERROR: inet nat is not owned by another process" >&2
+  exit 1
+fi
+nft --file "${LOCKDOWN_NFT}" >&2 || true
+nft --stateless list table inet filter
 EOF
 
 export LOCKDOWN_NFT="${lockdown_nft_abs}"
-new_ruleset="$(nft_isolate_file "${stub_dir}/new-seq.sh")"
-old_ruleset="$(nft_isolate_file "${stub_dir}/old-seq.sh")"
+loaded_ruleset="$(nft_isolate_file "${stub_dir}/owned-nat.sh")"
 
-if [ -z "${new_ruleset}" ]; then
-  fail "static lockdown.nft produced an empty ruleset (load failed?)"
-elif [ "${new_ruleset}" = "${old_ruleset}" ]; then
-  pass "static lockdown.nft yields the same ruleset as the former per-command sequence"
-else
-  fail "static lockdown.nft ruleset differs from the former per-command sequence"
-  diff <(printf '%s\n' "${old_ruleset}") <(printf '%s\n' "${new_ruleset}") >&2 || true
-fi
+for hook in input forward output; do
+  if grep --quiet --extended-regexp -- "hook ${hook} .*policy drop;" <<< "${loaded_ruleset}"; then
+    pass "${hook} policy is drop while inet nat is owned by another process"
+  else
+    fail "${hook} policy is not drop while inet nat is owned by another process"
+  fi
+done
 
 ## ---------------------------------------------------------------------------
 ## Results

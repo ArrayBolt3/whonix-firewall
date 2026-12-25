@@ -10,17 +10,16 @@
 ## there is never a window in which the gateway's own output traffic is
 ## unfiltered.
 ##
-## add-before-delete ordering guarantees each table exists before it is
+## Only inet filter: its drop policies block all traffic whatever nat rules
+## remain, and a failing nat operation (e.g. a table owned by another process)
+## would roll back the whole transaction, drop policies included.
+##
+## add-before-delete ordering guarantees the table exists before it is
 ## deleted, so no "delete ... || true" guard is needed within one transaction
 ## (the same pattern /var/lib/whonix-firewall/firewall.nft uses).
 
-add table inet nat
 add table inet filter
-
-delete table inet nat
 delete table inet filter
-
-add table inet nat
 add table inet filter
 
 ## Set secure defaults.

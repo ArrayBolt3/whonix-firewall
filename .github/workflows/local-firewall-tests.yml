@@ -39,6 +39,12 @@ jobs:
       - name: Run dry-run test suite
         run: sudo --preserve-env=CI ./tests/test_firewall_dry_run.sh ./test-output
 
+      - name: Run firewall lockdown test
+        run: sudo --preserve-env=CI ./tests/test_firewall_lockdown_atomic.sh
+
+      - name: Run reloadfirewall exit code test
+        run: ./tests/test_reloadfirewall_errexit.sh
+
       - name: Upload generated nft scripts
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
@@ -84,40 +90,7 @@ jobs:
           sudo --preserve-env=CI ./tests/test_firewall_dry_run.sh ./test-output-pr 2>&1 || true
 
       - name: Diff base vs PR nft scripts
-        run: |
-          echo "============================================="
-          echo "nftables rule diff: base vs PR"
-          echo "============================================="
-          has_diff=0
-          for f in pr/test-output-pr/*.nft; do
-            name="$(basename "$f")"
-            base_f="base/test-output-base/${name}"
-            if [ ! -f "$base_f" ]; then
-              echo "NEW: ${name} (no baseline)"
-              continue
-            fi
-            if ! diff -u "$base_f" "$f" > "/tmp/diff-${name}" 2>&1; then
-              has_diff=1
-              echo ""
-              echo "--- CHANGED: ${name} ---"
-              cat "/tmp/diff-${name}"
-            else
-              echo "UNCHANGED: ${name}"
-            fi
-          done
-          for f in base/test-output-base/*.nft; do
-            name="$(basename "$f")"
-            if [ ! -f "pr/test-output-pr/${name}" ]; then
-              has_diff=1
-              echo "REMOVED: ${name}"
-            fi
-          done
-          echo ""
-          if [ "$has_diff" -eq 0 ]; then
-            echo "No nftables rule changes detected."
-          else
-            echo "nftables rule changes detected. Review diffs above."
-          fi
+        run: ./pr/ci/nft-diff.sh base/test-output-base pr/test-output-pr
 
       - name: Upload diff artifacts
         if: always()
