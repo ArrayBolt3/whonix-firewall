@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Install genmkfile + helper-scripts
-        uses: org-ai-assisted/developer-meta-files/.github/actions/install-deps@master
+        uses: org-ai-assisted/developer-meta-files/.github/actions/install-deps@ai
 
       - name: Run dry-run test suite
         run: sudo --preserve-env=CI ./tests/test_firewall_dry_run.sh ./test-output
@@ -64,7 +64,7 @@ jobs:
       && (github.event_name == 'pull_request')
     steps:
       - name: Install genmkfile + helper-scripts
-        uses: org-ai-assisted/developer-meta-files/.github/actions/install-deps@master
+        uses: org-ai-assisted/developer-meta-files/.github/actions/install-deps@ai
 
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
