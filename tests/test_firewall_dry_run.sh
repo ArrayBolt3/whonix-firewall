@@ -211,7 +211,7 @@ run_test() {
   name="${1}"
   cmd="${2}"
   tests_run=$((tests_run + 1))
-  printf '\n%s\n' "$0: --- Test: ${name} ---"
+  printf '%s\n' "" "$0: --- Test: ${name} ---"
   safe-rm --force -- "${nft_script}"
   safe-rm --force -- /run/whonix_firewall/first_run_current_boot.status
   safe-rm --force -- /run/whonix_firewall/consecutive_run.status
@@ -282,8 +282,9 @@ INT_TIF="tun0"'
   local f
   f="${output_dir}/gateway-int-tif.nft"
   assert_file_not_empty "gateway-int-tif" "${f}"
-  assert_contains "gateway-int-tif" "${f}" "iifname eth1 fib saddr . iif oif missing counter drop"
-  assert_contains "gateway-int-tif" "${f}" "iifname tun0 fib saddr . iif oif missing counter drop"
+  assert_contains "gateway-int-tif" "${f}" "add chain inet filter prerouting { type filter hook prerouting priority raw; }"
+  assert_contains "gateway-int-tif" "${f}" "add rule inet filter prerouting iifname eth1 fib saddr . iif oif missing counter drop"
+  assert_contains "gateway-int-tif" "${f}" "add rule inet filter prerouting iifname tun0 fib saddr . iif oif missing counter drop"
 }
 
 test_gateway_timesync() {
@@ -499,7 +500,7 @@ test_cli_mode_timesync
 cleanup_markers
 clear_config
 
-printf '\n%s\n' "$0: ============================================="
+printf '%s\n' "" "$0: ============================================="
 printf '%s\n' "$0: Results: ${tests_passed} passed, ${tests_failed} failed (${tests_run} tests)"
 printf '%s\n' "$0: Generated nft scripts saved to: ${output_dir}/"
 printf '%s\n' "$0: ============================================="
