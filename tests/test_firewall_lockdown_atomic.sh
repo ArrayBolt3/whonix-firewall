@@ -96,11 +96,19 @@ printf '%s' "" > "${nft_log}"
 cat > "${stub_dir}/nft" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >> "${NFT_LOG}"
-exit 0
+exit "${NFT_EXIT:-0}"
 EOF
 printf '%s\n' "#!/bin/bash" "exit 0" > "${stub_dir}/mkdir"
-printf '%s\n' "#!/bin/bash" "exit 0" > "${stub_dir}/touch"
-chmod -- +x "${stub_dir}/nft" "${stub_dir}/mkdir" "${stub_dir}/touch"
+for tool in touch safe-rm; do
+  cat > "${stub_dir}/${tool}" <<'EOF'
+#!/bin/bash
+printf '%s\n' "${0##*/} $*" >> "${STATUS_LOG}"
+EOF
+done
+chmod -- +x "${stub_dir}/nft" "${stub_dir}/mkdir" "${stub_dir}/touch" "${stub_dir}/safe-rm"
+status_log="${stub_dir}/status-invocations.log"
+export STATUS_LOG="${status_log}"
+printf '%s' "" > "${status_log}"
 
 run_exit=0
 firewall_lockdown_nft="${lockdown_nft_abs}" NFT_LOG="${nft_log}" PATH="${stub_dir}:${PATH}" \
@@ -125,6 +133,57 @@ if grep --quiet --fixed-strings --line-regexp -- "--file ${lockdown_nft_abs}" "$
   pass "lockdown loads the static ruleset via a single 'nft --file <path>'"
 else
   fail "lockdown did not load the static ruleset via 'nft --file ${lockdown_nft_abs}'"
+fi
+
+## ---------------------------------------------------------------------------
+## 1b. Network bring-up is permitted only if the lockdown was loaded
+## ---------------------------------------------------------------------------
+
+network_permitted_status=/run/anon-firewall/network-permitted.status
+
+if grep --quiet --fixed-strings --line-regexp -- "touch ${network_permitted_status}" "${status_log}"; then
+  pass "loaded lockdown permits network bring-up"
+else
+  fail "loaded lockdown does not permit network bring-up"
+fi
+
+printf '%s' "" > "${status_log}"
+run_exit=0
+firewall_lockdown_nft="${lockdown_nft_abs}" NFT_LOG="${nft_log}" NFT_EXIT=1 PATH="${stub_dir}:${PATH}" \
+  bash "${enable_firewall}" >/dev/null 2>&1 || run_exit="$?"
+
+if [ "${run_exit}" = "1" ]; then
+  pass "failed lockdown exits 1"
+else
+  fail "failed lockdown: expected exit 1, got ${run_exit}"
+fi
+if grep --quiet --fixed-strings --line-regexp -- "touch ${network_permitted_status}" "${status_log}"; then
+  fail "failed lockdown permits network bring-up"
+else
+  pass "failed lockdown does not permit network bring-up"
+fi
+if grep --quiet --fixed-strings --line-regexp -- "safe-rm --force -- ${network_permitted_status}" "${status_log}"; then
+  pass "failed lockdown withdraws an earlier network permission"
+else
+  fail "failed lockdown does not withdraw an earlier network permission"
+fi
+
+for unit in networking.service ifup@.service qubes-network-uplink@.service \
+  NetworkManager.service systemd-networkd.service; do
+  if grep --quiet --no-messages --fixed-strings --line-regexp -- "AssertPathExists=${network_permitted_status}" \
+    "usr/lib/systemd/system/${unit}.d/"*.conf; then
+    pass "${unit} requires the network permission"
+  else
+    fail "${unit} does not require the network permission"
+  fi
+done
+
+## These also stop the network when a package upgrade restarts the firewall.
+if grep --recursive --extended-regexp -- '^(Requires|Requisite|BindsTo|PartOf)=.*whonix-firewall' \
+  usr/lib/systemd/system/*.d/ >&2; then
+  fail "a network unit is stopped together with whonix-firewall.service"
+else
+  pass "no network unit is stopped together with whonix-firewall.service"
 fi
 
 ## ---------------------------------------------------------------------------

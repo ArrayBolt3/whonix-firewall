@@ -28,6 +28,7 @@
 #### category networking and firewall
 #### description
 ## Wrapper to start firewall and create failure status files on failure.
+## Permits network bring-up only once the firewall or its lockdown is loaded.
 #### meta end
 
 set -o errexit
@@ -41,6 +42,15 @@ export LC_ALL=C
 ## Static fail-closed ruleset, loaded as one atomic nft transaction.
 ## Overridable so the regression test can point at a source checkout.
 firewall_lockdown_nft="${firewall_lockdown_nft:-/usr/libexec/whonix-firewall/lockdown.nft}"
+
+## Network bring-up units assert that this file exists, see:
+## /usr/lib/systemd/system/networking.service.d/30_whonix-gw-firewall-fail-closed.conf
+network_permitted_status=/run/anon-firewall/network-permitted.status
+
+network_permit() {
+  mkdir -p /run/anon-firewall
+  touch "${network_permitted_status}"
+}
 
 failed_status_file_create() {
   mkdir -p /run/anon-firewall || true
@@ -64,7 +74,12 @@ firewall_lockdown() {
 
 on_failure() {
   failed_status_file_create
-  firewall_lockdown || true
+  ## A loaded lockdown drops all traffic, so interfaces may come up.
+  if firewall_lockdown; then
+    network_permit || true
+  else
+    safe-rm --force -- "${network_permitted_status}" || true
+  fi
   exit 1
 }
 
@@ -74,6 +89,7 @@ on_failure() {
 ## loading the host firewall.
 if [ -e /usr/share/anon-gw-base-files/gateway ] || [ -e /usr/share/anon-ws-base-files/workstation ] || [ -e /usr/share/libvirt-dist/marker ]; then
   /usr/bin/whonix_firewall || on_failure
+  network_permit
 else
   on_failure
 fi
