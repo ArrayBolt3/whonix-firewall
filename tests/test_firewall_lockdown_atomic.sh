@@ -168,6 +168,52 @@ else
   fail "failed lockdown does not withdraw an earlier network permission"
 fi
 
+## Also covers a manual whonix_firewall or reloadfirewall run.
+cat > "${stub_dir}/status-files" <<'EOF'
+#!/bin/bash
+source usr/libexec/whonix-firewall/firewall-common
+dry_run="$1"
+status_files
+EOF
+chmod -- +x "${stub_dir}/status-files"
+status_files_log() {
+  printf '%s' "" > "${status_log}"
+  PATH="${stub_dir}:${PATH}" "${stub_dir}/status-files" "${1}"
+}
+status_files_log ""
+if grep --quiet --fixed-strings --line-regexp -- "touch ${network_permitted_status}" "${status_log}"; then
+  pass "loaded firewall permits network bring-up"
+else
+  fail "loaded firewall does not permit network bring-up"
+fi
+status_files_log 1
+if [ -s "${status_log}" ]; then
+  fail "dry run writes status files"
+else
+  pass "dry run writes no status files"
+fi
+
+## Runs the preinst with a stubbed systemctl; $1: its exit code.
+preinst_log() {
+  printf '%s' "" > "${status_log}"
+  printf '%s\n' "#!/bin/bash" "exit ${1}" > "${stub_dir}/systemctl"
+  chmod -- +x "${stub_dir}/systemctl"
+  PATH="${stub_dir}:${PATH}" DPKG_MAINTSCRIPT_PACKAGE=whonix-firewall DPKG_MAINTSCRIPT_NAME=preinst \
+    ./debian/whonix-firewall.preinst upgrade 0 >/dev/null 2>&1
+}
+preinst_log 0
+if grep --quiet --fixed-strings --line-regexp -- "touch ${network_permitted_status}" "${status_log}"; then
+  pass "package upgrade keeps network bring-up permitted"
+else
+  fail "package upgrade does not keep network bring-up permitted"
+fi
+preinst_log 3
+if [ -s "${status_log}" ]; then
+  fail "package upgrade permits network bring-up without a loaded firewall"
+else
+  pass "package upgrade does not permit network bring-up without a loaded firewall"
+fi
+
 for unit in networking.service ifup@.service qubes-network-uplink@.service \
   NetworkManager.service systemd-networkd.service; do
   if grep --quiet --no-messages --fixed-strings --line-regexp -- "AssertPathExists=${network_permitted_status}" \

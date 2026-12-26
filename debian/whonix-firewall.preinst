@@ -1,0 +1,30 @@
+#!/bin/bash
+
+## Copyright (C) 2026 - 2026 ENCRYPTED SUPPORT LLC <adrelanos@whonix.org>
+## See the file COPYING for copying conditions.
+
+#### meta start
+#### project Whonix
+#### category networking and firewall
+#### description
+## Permits network bring-up if the firewall is already loaded: other packages
+## upgraded in the same run may restart the network before this package is
+## configured.
+#### meta end
+
+set -o errexit
+set -o nounset
+set -o pipefail
+set -o errtrace
+shopt -s inherit_errexit
+shopt -s shift_verbose
+export LC_ALL=C
+
+if [ "$1" = "upgrade" ] && systemctl --quiet is-active whonix-firewall.service; then
+  mkdir --parents /run/anon-firewall
+  touch /run/anon-firewall/network-permitted.status
+fi
+
+#DEBHELPER#
+
+exit 0
