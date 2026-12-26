@@ -29,9 +29,6 @@ jobs:
       - name: Install genmkfile + helper-scripts
         uses: org-ai-assisted/developer-meta-files/.github/actions/install-deps@ai
 
-      - name: Install bubblewrap
-        run: sudo apt-get install --yes --no-install-recommends bubblewrap
-
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
