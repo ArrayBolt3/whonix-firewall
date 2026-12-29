@@ -25,6 +25,9 @@ if [ "$1" = "upgrade" ] && systemctl --quiet is-active whonix-firewall.service; 
   touch /run/anon-firewall/network-permitted.status
 fi
 
+## config-package-dev snippets pipe into 'grep -q', which 'pipefail' breaks.
+set +o pipefail
 #DEBHELPER#
+set -o pipefail
 
 exit 0
