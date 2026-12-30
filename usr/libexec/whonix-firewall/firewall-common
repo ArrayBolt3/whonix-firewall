@@ -5,6 +5,9 @@
 ## Copyright (C) 2024 - 2024 Benjamin Grande M. S. <ben.grande.b@gmail.com>
 ## See the file COPYING for copying conditions.
 
+## Settings are assigned by /etc/whonix_firewall.d and the calling script.
+# shellcheck disable=SC2154
+
 set -o errexit
 set -o nounset
 set -o pipefail
@@ -242,6 +245,10 @@ status_files() {
   if [ "${dry_run}" = "1" ]; then
     return 0
   fi
+  ## Network bring-up units assert that this file exists, see:
+  ## /usr/lib/systemd/system/networking.service.d/30_whonix-gw-firewall-fail-closed.conf
+  mkdir --parents /run/anon-firewall
+  touch /run/anon-firewall/network-permitted.status
   mkdir --parents /run/whonix_firewall
   if [ -e /run/whonix_firewall/first_run_current_boot.status ]; then
     touch /run/whonix_firewall/consecutive_run.status
